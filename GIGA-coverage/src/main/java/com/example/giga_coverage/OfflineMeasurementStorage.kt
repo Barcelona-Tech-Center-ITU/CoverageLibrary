@@ -35,14 +35,42 @@ class OfflineMeasurementStorage(context: Context) {
             val measurementMap = mutableMapOf<String, Any?>()
             val jsonObject = JSONObject(offlineMeasurement.measurementJson)
             
-            // Convert JSONObject back to Map
+            // Convert JSONObject back to Map, applying defaults for null values
+            // to handle legacy stored measurements that were saved before default values were added
+            val defaults = mapOf<String, Any>(
+                CoverageMeasurements.KEY_LATITUDE to 0.0,
+                CoverageMeasurements.KEY_LONGITUDE to 0.0,
+                CoverageMeasurements.KEY_IS_POSITION_FROM_GPS to false,
+                CoverageMeasurements.KEY_GPS_ACCURACY to 0.0,
+                CoverageMeasurements.DOWNLOAD_SPEED to 0.0,
+                CoverageMeasurements.UPLOAD_SPEED to 0.0,
+                CoverageMeasurements.KEY_SIGNAL_STRENGTH_DBM to 0,
+                CoverageMeasurements.KEY_SIGNAL_STRENGTH_ASU to 0,
+                CoverageMeasurements.KEY_NETWORK_CODE to 0,
+                CoverageMeasurements.KEY_MOBILE_COUNTRY_CODE to 0,
+                CoverageMeasurements.KEY_CELL_ID to 0,
+                CoverageMeasurements.KEY_TIMESTAMP to "",
+                CoverageMeasurements.KEY_ANDROID_ID to "",
+                CoverageMeasurements.KEY_APP_NAME to "",
+                CoverageMeasurements.KEY_APP_VERSION to "",
+                CoverageMeasurements.KEY_LIBRARY_VERSION to "",
+                CoverageMeasurements.KEY_NETWORK_TYPE to "",
+                CoverageMeasurements.KEY_DATA_NETWORK_TYPE to ""
+            )
+            
             val keys = jsonObject.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
-                measurementMap[key] = if (jsonObject.isNull(key)) {
-                    null
+                val value = if (jsonObject.isNull(key)) {
+                    defaults[key] // Use default value instead of null
                 } else {
                     jsonObject.get(key)
+                }
+                // Ensure timestamp is always a String (legacy data stored it as Long)
+                measurementMap[key] = if (key == CoverageMeasurements.KEY_TIMESTAMP && value is Number) {
+                    value.toLong().toString()
+                } else {
+                    value
                 }
             }
             

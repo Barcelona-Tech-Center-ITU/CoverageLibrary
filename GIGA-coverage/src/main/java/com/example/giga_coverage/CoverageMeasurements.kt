@@ -133,26 +133,26 @@ class CoverageMeasurements {
 
         @SuppressLint("HardwareIds", "MissingPermission")
         fun getCoverageMeasurements(context: Context, apiKey: String? = null, isNetworkAvailable: Boolean = true): Map<String, Any?> {
-            // Initialize all expected keys with null so we know what properties to expect
+            // Initialize all expected keys with default values to avoid null rejection by the server
             val data = kotlin.collections.mutableMapOf<String, Any?>(
-                KEY_LATITUDE to null,
-                KEY_LONGITUDE to null,
-                KEY_IS_POSITION_FROM_GPS to null,
-                KEY_GPS_ACCURACY to null,
-                DOWNLOAD_SPEED to null,
-                UPLOAD_SPEED to null,
-                KEY_SIGNAL_STRENGTH_DBM to null,
-                KEY_SIGNAL_STRENGTH_ASU to null,
-                KEY_NETWORK_CODE to null,
-                KEY_MOBILE_COUNTRY_CODE to null,
-                KEY_CELL_ID to null,
-                KEY_TIMESTAMP to null, // Will be overridden
-                KEY_ANDROID_ID to null,
-                KEY_APP_NAME to null,
-                KEY_APP_VERSION to null,
-                KEY_LIBRARY_VERSION to null, // Will be overridden
-                KEY_NETWORK_TYPE to null,
-                KEY_DATA_NETWORK_TYPE to null
+                KEY_LATITUDE to 0.0,
+                KEY_LONGITUDE to 0.0,
+                KEY_IS_POSITION_FROM_GPS to false,
+                KEY_GPS_ACCURACY to 0.0,
+                DOWNLOAD_SPEED to 0.0,
+                UPLOAD_SPEED to 0.0,
+                KEY_SIGNAL_STRENGTH_DBM to 0,
+                KEY_SIGNAL_STRENGTH_ASU to 0,
+                KEY_NETWORK_CODE to 0,
+                KEY_MOBILE_COUNTRY_CODE to 0,
+                KEY_CELL_ID to 0,
+                KEY_TIMESTAMP to "", // Will be overridden
+                KEY_ANDROID_ID to "",
+                KEY_APP_NAME to "",
+                KEY_APP_VERSION to "",
+                KEY_LIBRARY_VERSION to "", // Will be overridden
+                KEY_NETWORK_TYPE to "",
+                KEY_DATA_NETWORK_TYPE to ""
             )
 
             val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -221,13 +221,13 @@ class CoverageMeasurements {
 
             // Only measure internet speeds if network is available
             if (isNetworkAvailable) {
-                data[DOWNLOAD_SPEED] = measureDownloadSpeed(GigaCoverageConfig.imageUrl)
-                data[UPLOAD_SPEED] = measureUploadSpeed(GigaCoverageConfig.baseUrl, apiKey)
+                data[DOWNLOAD_SPEED] = measureDownloadSpeed(GigaCoverageConfig.imageUrl) ?: 0.0
+                data[UPLOAD_SPEED] = measureUploadSpeed(GigaCoverageConfig.baseUrl, apiKey) ?: 0.0
             } else {
-                data[DOWNLOAD_SPEED] = null
-                data[UPLOAD_SPEED] = null
+                data[DOWNLOAD_SPEED] = 0.0
+                data[UPLOAD_SPEED] = 0.0
             }
-            data[KEY_TIMESTAMP] = Date().time // Always set
+            data[KEY_TIMESTAMP] = Date().time.toString() // Always set, sent as string
             data[KEY_ANDROID_ID] = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
 
             try {

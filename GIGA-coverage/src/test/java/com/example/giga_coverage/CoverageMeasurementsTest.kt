@@ -82,9 +82,9 @@ class CoverageMeasurementsTest {
 
         val result = CoverageMeasurements.getCoverageMeasurements(mockContext)
 
-        assertNull(result[CoverageMeasurements.KEY_LATITUDE])
-        assertNull(result[CoverageMeasurements.KEY_LONGITUDE])
-        assertNull(result[CoverageMeasurements.KEY_SIGNAL_STRENGTH_DBM])
+        assertEquals(0.0, result[CoverageMeasurements.KEY_LATITUDE])
+        assertEquals(0.0, result[CoverageMeasurements.KEY_LONGITUDE])
+        assertEquals(0, result[CoverageMeasurements.KEY_SIGNAL_STRENGTH_DBM])
         assertEquals("test-android-id", result[CoverageMeasurements.KEY_ANDROID_ID])
         assertEquals("Test App", result[CoverageMeasurements.KEY_APP_NAME])
         assertEquals("1.0.0", result[CoverageMeasurements.KEY_APP_VERSION])
@@ -221,8 +221,8 @@ class CoverageMeasurementsTest {
 
         val result = CoverageMeasurements.getCoverageMeasurements(mockContext)
 
-        assertNull(result[CoverageMeasurements.KEY_APP_NAME])
-        assertNull(result[CoverageMeasurements.KEY_APP_VERSION])
+        assertEquals("", result[CoverageMeasurements.KEY_APP_NAME])
+        assertEquals("", result[CoverageMeasurements.KEY_APP_VERSION])
         assertEquals("v0.1", result[CoverageMeasurements.KEY_LIBRARY_VERSION])
     }
 
@@ -245,7 +245,7 @@ class CoverageMeasurementsTest {
     }
 
     @Test
-    fun testGetCoverageMeasurements_WithoutApiKey_UploadSpeedIsNull() {
+    fun testGetCoverageMeasurements_WithoutApiKey_UploadSpeedIsZero() {
         every { ContextCompat.checkSelfPermission(mockContext, any()) } returns PackageManager.PERMISSION_DENIED
         every { Settings.Secure.getString(any(), Settings.Secure.ANDROID_ID) } returns "test-android-id"
 
@@ -258,7 +258,7 @@ class CoverageMeasurementsTest {
 
         val result = CoverageMeasurements.getCoverageMeasurements(mockContext)
 
-        assertNull("UPLOAD_SPEED should be null when no API key is provided", result[CoverageMeasurements.UPLOAD_SPEED])
+        assertEquals("UPLOAD_SPEED should be 0.0 when no API key is provided", 0.0, result[CoverageMeasurements.UPLOAD_SPEED])
         assertTrue("Result should still contain UPLOAD_SPEED key", result.containsKey(CoverageMeasurements.UPLOAD_SPEED))
     }
     
@@ -283,7 +283,7 @@ class CoverageMeasurementsTest {
     }
     
     @Test
-    fun testGetCoverageMeasurements_NetworkUnavailable_SpeedMeasurementsNull() {
+    fun testGetCoverageMeasurements_NetworkUnavailable_SpeedMeasurementsZero() {
         every { ContextCompat.checkSelfPermission(mockContext, any()) } returns PackageManager.PERMISSION_DENIED
         every { Settings.Secure.getString(any(), Settings.Secure.ANDROID_ID) } returns "test-android-id"
 
@@ -297,9 +297,9 @@ class CoverageMeasurementsTest {
         val apiKey = "test-api-key"
         val result = CoverageMeasurements.getCoverageMeasurements(mockContext, apiKey, isNetworkAvailable = false)
 
-        // When network is unavailable, speed measurements should be explicitly null
-        assertNull("DOWNLOAD_SPEED should be null when network unavailable", result[CoverageMeasurements.DOWNLOAD_SPEED])
-        assertNull("UPLOAD_SPEED should be null when network unavailable", result[CoverageMeasurements.UPLOAD_SPEED])
+        // When network is unavailable, speed measurements should default to 0.0
+        assertEquals("DOWNLOAD_SPEED should be 0.0 when network unavailable", 0.0, result[CoverageMeasurements.DOWNLOAD_SPEED])
+        assertEquals("UPLOAD_SPEED should be 0.0 when network unavailable", 0.0, result[CoverageMeasurements.UPLOAD_SPEED])
         assertTrue("Result should still contain DOWNLOAD_SPEED key", result.containsKey(CoverageMeasurements.DOWNLOAD_SPEED))
         assertTrue("Result should still contain UPLOAD_SPEED key", result.containsKey(CoverageMeasurements.UPLOAD_SPEED))
     }
@@ -325,8 +325,8 @@ class CoverageMeasurementsTest {
         assertEquals("v0.1", result[CoverageMeasurements.KEY_LIBRARY_VERSION])
         assertNotNull(result[CoverageMeasurements.KEY_TIMESTAMP])
         
-        // But speed measurements should be null
-        assertNull(result[CoverageMeasurements.DOWNLOAD_SPEED])
-        assertNull(result[CoverageMeasurements.UPLOAD_SPEED])
+        // But speed measurements should default to 0.0
+        assertEquals(0.0, result[CoverageMeasurements.DOWNLOAD_SPEED])
+        assertEquals(0.0, result[CoverageMeasurements.UPLOAD_SPEED])
     }
 }

@@ -29,7 +29,7 @@ class GatherAndSendData(private val context: Context) {
     companion object {
         private const val TAG = "GatherAndSendData"
         private const val PREF_API_KEY = "api_key"
-        private const val API_GET_KEY_PATH = "/api/get-key"
+        private const val API_GET_KEY_PATH = "/api/generate-key"
         private const val API_SEND_DATA_PATH = "/api/send-data"
         private const val KEY_API_KEY_IN_BODY = "api_key"
         private val JSON = "application/json; charset=utf-8".toMediaType()
@@ -68,7 +68,7 @@ class GatherAndSendData(private val context: Context) {
             return null
         }
 
-        val jsonBody = JSONObject().put("unique_id", androidId).toString()
+        val jsonBody = JSONObject().put("phone_identifier", androidId).toString()
         val requestBody = jsonBody.toRequestBody(JSON)
         val request = Request.Builder()
             .url(GigaCoverageConfig.baseUrl + API_GET_KEY_PATH)

@@ -10,42 +10,101 @@ An Android library designed to periodically gather mobile network coverage data 
 - **Network Information**: Mobile country code (MCC), mobile network code (MNC), and cell tower identification
 - **Device Information**: Android ID, app name, app version, and library version
 - **Network Type Detection**: Current network technology identification (GPRS, EDGE, UMTS, LTE, 5G NR, etc.)
-- **Download Speed Measurement**: Configurable test image download with speed calculation in Kbps
-- **Offline Storage**: Local data persistence when network is unavailable
+- **Download/Upload Speed Measurement**: Configurable test image download and file upload with speed calculation in Kbps
+- **Offline Storage**: Local data persistence using Room database when network is unavailable, with automatic retry on reconnection
 
-## Architecture
+## Installation
 
-The library consists of four main components:
-
-### 1. CoverageMeasurements.kt
-**Location:** `GIGA-coverage/src/main/java/com/example/giga_coverage/CoverageMeasurements.kt`
-
-Handles the collection of various mobile network and device metrics including location data, signal strength, network information, and download speed testing.
-
-### 2. GatherAndSendData.kt
-**Location:** `GIGA-coverage/src/main/java/com/example/giga_coverage/GatherAndSendData.kt`
-
-Orchestrates the data collection process and handles communication with the remote server. Manages API key fetching/caching and data transmission with comprehensive error handling.
-
-### 3. GigaCoverageConfig.kt
-**Location:** `GIGA-coverage/src/main/java/com/example/giga_coverage/GigaCoverageConfig.kt`
-
-Configuration object allowing users to customize server endpoints and test image URLs with a fluent API and sensible defaults.
-
-### 4. OfflineMeasurementStorage.kt
-**Location:** `GIGA-coverage/src/main/java/com/example/giga_coverage/OfflineMeasurementStorage.kt`
-
-Handles local data persistence using Room database for storing measurements when network connectivity is unavailable.
-
-## Installation & Requirements
+> **Note:** Publishing to Maven Central is planned but not yet available. For now, the library must be integrated using one of the methods below.
 
 ### Android Requirements
 - **Minimum SDK**: 21 (Android 5.0)
 - **Compile SDK**: 36
 - **Java Version**: 11 (compilation), 17 (testing)
 
+### Option 1: Local Module (Recommended for Development)
+
+1. Copy the `GIGA-coverage` folder into the root of your Android project, next to your `app` folder:
+
+```
+MyApp/
+├── app/
+├── GIGA-coverage/    <-- place it here
+├── build.gradle.kts
+├── settings.gradle.kts
+└── ...
+```
+
+2. Add the module to your `settings.gradle.kts`:
+
+```kotlin
+include(":app")
+include(":GIGA-coverage")
+```
+
+3. Add the dependency in your app's `build.gradle.kts`:
+
+```kotlin
+dependencies {
+    implementation(project(":GIGA-coverage"))
+}
+```
+
+4. Sync Gradle.
+
+### Option 2: AAR File
+
+Use this option if you want to distribute the library as a prebuilt binary.
+
+#### Building the AAR
+
+From the root of this repository, run:
+
+```bash
+./gradlew :GIGA-coverage:assembleRelease
+```
+
+The AAR file will be generated at:
+
+```
+GIGA-coverage/build/outputs/aar/GIGA-coverage-release.aar
+```
+
+#### Using the AAR in Your App
+
+1. Copy `GIGA-coverage-release.aar` into your app's `app/libs/` directory:
+
+```
+MyApp/
+├── app/
+│   ├── libs/
+│   │   └── GIGA-coverage-release.aar    <-- place it here
+│   ├── src/
+│   └── build.gradle.kts
+└── ...
+```
+
+2. Add the AAR and its transitive dependencies in your app's `build.gradle.kts`:
+
+```kotlin
+dependencies {
+    implementation(files("libs/GIGA-coverage-release.aar"))
+
+    // Required transitive dependencies (the AAR does not bundle these)
+    implementation("com.squareup.okhttp3:okhttp:4.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+    implementation("androidx.room:room-runtime:2.6.1")
+    implementation("androidx.room:room-ktx:2.6.1")
+    kapt("androidx.room:room-compiler:2.6.1")
+}
+```
+
+3. Sync Gradle.
+
 ### Required Permissions
-Add these permissions to your `AndroidManifest.xml`:
+
+Add these permissions to your app's `AndroidManifest.xml`:
 
 ```xml
 <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -54,13 +113,15 @@ Add these permissions to your `AndroidManifest.xml`:
 <uses-permission android:name="android.permission.INTERNET" />
 ```
 
+Your app **must** request these permissions at runtime before calling `processAndSendData()`. Without location and phone state permissions, the collected measurements will contain default values (0 for numeric fields) instead of real data.
+
 ## Configuration
 
 ### Server Setup
+
 Before using the library, configure the server endpoint:
 
 ```kotlin
-// In your Application class or before using the library
 GigaCoverageConfig.configure {
     baseUrl = "https://your-actual-server.com"
     imageUrl = "https://your-cdn.com/path/to/test-image.jpg" // Optional
@@ -69,19 +130,20 @@ GigaCoverageConfig.configure {
 
 ### Default Configuration
 - **Base URL**: `"https://your.server.domain.com"` (placeholder - must be updated)
-- **Image URL**: Google identity image (can be customized)
+- **Image URL**: Google identity image (can be customized for download speed testing)
 - **API Endpoints**:
-  - `/api/get-key` - API key retrieval
-  - `/api/send-data` - measurement data submission
+  - `POST /api/generate-key` - API key retrieval using Android ID
+  - `POST /api/send-data` - measurement data submission
+  - `POST /api/test-data-upload` - upload speed test endpoint
 
 ## Usage
 
-The GIGA Coverage Library gives you complete control over **when** to collect network measurements. You can trigger data collection at any time - whether it's after a button click, on a timer, during app lifecycle events, or any other scenario that fits your app's needs.
+The library gives you complete control over **when** to collect network measurements. You trigger data collection by calling `processAndSendData()` — whether on a button click, a timer, a lifecycle event, or any other trigger.
 
 ### Basic Integration
 
 ```kotlin
-// 1. Configure the library (do this once, preferably in Application class)
+// 1. Configure the library once (e.g., in your Application class)
 GigaCoverageConfig.configure {
     baseUrl = "https://your-coverage-server.com"
     imageUrl = "https://your-cdn.com/test-image.png" // Optional
@@ -90,18 +152,15 @@ GigaCoverageConfig.configure {
 // 2. Create a data gatherer instance
 val dataGatherer = GatherAndSendData(context)
 
-// 3. Call measurements when YOU decide - this is completely under your control
+// 3. Collect and send measurements from a coroutine
 CoroutineScope(Dispatchers.IO).launch {
     dataGatherer.processAndSendData()
 }
 ```
 
-### Integration Scenarios
+### Integration Examples
 
-The library is designed to be called discretely whenever your app needs network measurements. Here are common integration patterns:
-
-#### 1. Button-Triggered Measurements
-Perfect for testing apps or user-initiated diagnostics:
+#### Button-Triggered Measurement
 
 ```kotlin
 measureButton.setOnClickListener {
@@ -120,42 +179,10 @@ measureButton.setOnClickListener {
 }
 ```
 
-#### 2. Timer-Based Collection
-For periodic measurements every X minutes:
-
-```kotlin
-class MainActivity : AppCompatActivity() {
-    private lateinit var dataGatherer: GatherAndSendData
-    private val measurementTimer = Timer()
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        
-        dataGatherer = GatherAndSendData(this)
-        
-        // Measure every 15 minutes
-        measurementTimer.scheduleAtFixedRate(object : TimerTask() {
-            override fun run() {
-                CoroutineScope(Dispatchers.IO).launch {
-                    dataGatherer.processAndSendData()
-                }
-            }
-        }, 0, 15 * 60 * 1000) // 15 minutes
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        measurementTimer.cancel()
-    }
-}
-```
-
-#### 3. WorkManager Integration
-For reliable background measurements:
+#### WorkManager (Reliable Background Measurements)
 
 ```kotlin
 class CoverageMeasurementWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    
     override suspend fun doWork(): Result {
         return try {
             val dataGatherer = GatherAndSendData(applicationContext)
@@ -181,157 +208,128 @@ WorkManager.getInstance(context).enqueueUniquePeriodicWork(
 )
 ```
 
-#### 4. Activity Lifecycle Integration
-Measure when app comes to foreground:
+#### Timer-Based Collection
 
 ```kotlin
-override fun onResume() {
-    super.onResume()
-    
-    // Measure coverage when user returns to app
-    CoroutineScope(Dispatchers.IO).launch {
-        dataGatherer.processAndSendData()
-    }
-}
-```
-
-#### 5. Service-Based Continuous Collection
-For apps that need ongoing measurements:
-
-```kotlin
-class CoverageService : Service() {
+class MainActivity : AppCompatActivity() {
     private lateinit var dataGatherer: GatherAndSendData
-    private val handler = Handler(Looper.getMainLooper())
-    
-    private val measurementRunnable = object : Runnable {
-        override fun run() {
-            CoroutineScope(Dispatchers.IO).launch {
-                dataGatherer.processAndSendData()
-            }
-            // Schedule next measurement in 30 minutes
-            handler.postDelayed(this, 30 * 60 * 1000)
-        }
-    }
-    
-    override fun onCreate() {
-        super.onCreate()
+    private val measurementTimer = Timer()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         dataGatherer = GatherAndSendData(this)
-        handler.post(measurementRunnable)
+
+        measurementTimer.scheduleAtFixedRate(object : TimerTask() {
+            override fun run() {
+                CoroutineScope(Dispatchers.IO).launch {
+                    dataGatherer.processAndSendData()
+                }
+            }
+        }, 0, 15 * 60 * 1000) // Every 15 minutes
     }
-    
-    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        super.onDestroy()
+        measurementTimer.cancel()
+    }
 }
 ```
 
-### Important Integration Notes
+### Important Notes
 
 #### Permission Handling
-Your app must request the required permissions before calling `processAndSendData()`:
+
+Your app must request permissions at runtime before collecting measurements:
 
 ```kotlin
-// Check and request permissions in your activity
 private fun checkPermissions(): Boolean {
     val permissions = arrayOf(
         Manifest.permission.ACCESS_FINE_LOCATION,
         Manifest.permission.READ_PHONE_STATE
     )
-    
-    return permissions.all { 
-        ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED 
+    return permissions.all {
+        ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
     }
 }
 
-// Only call measurements if permissions are granted
 if (checkPermissions()) {
     CoroutineScope(Dispatchers.IO).launch {
         dataGatherer.processAndSendData()
     }
 } else {
-    // Request permissions or show explanation
     ActivityCompat.requestPermissions(this, permissions, REQUEST_CODE)
 }
 ```
 
-#### Threading Considerations
-- Always call `processAndSendData()` from a background thread (use `Dispatchers.IO`)
-- The method performs network operations and should never be called on the main thread
-- Use `withContext(Dispatchers.Main)` if you need to update UI after completion
+#### Threading
+- Always call `processAndSendData()` from a background thread (`Dispatchers.IO`)
+- The method performs network I/O and must never run on the main thread
+- Use `withContext(Dispatchers.Main)` to update the UI after completion
 
-#### Error Handling
-The library handles most errors internally, but you may want to catch exceptions:
+#### How It Works
 
-```kotlin
-CoroutineScope(Dispatchers.IO).launch {
-    try {
-        dataGatherer.processAndSendData()
-        Log.d("Coverage", "Measurement successful")
-    } catch (e: Exception) {
-        Log.e("Coverage", "Measurement failed", e)
-        // Handle error (retry, notify user, etc.)
-    }
-}
-```
-
-### Workflow
 When you call `processAndSendData()`, the library automatically:
-1. Checks for cached API key in SharedPreferences
-2. If no key exists, fetches new API key from server using Android ID
-3. Collects coverage measurements (location, signal strength, speeds, etc.)
-4. Sends measurements to server with API key
-5. Stores data offline if network unavailable
-6. Logs success/failure status
+1. Checks for a cached API key in SharedPreferences
+2. If none exists, fetches a new one from the server using the device's Android ID
+3. Collects coverage measurements (location, signal, speeds, etc.)
+4. Sends the measurements to the server
+5. If network is unavailable, stores data offline in a local Room database
+6. On the next successful call, sends any stored offline measurements first
+
+## Architecture
+
+The library consists of four main components:
+
+| Component | Description |
+|-----------|-------------|
+| `CoverageMeasurements.kt` | Collects location, signal strength, network info, and speed test data |
+| `GatherAndSendData.kt` | Orchestrates collection, API key management, server communication, and offline retry |
+| `GigaCoverageConfig.kt` | Configuration object for server endpoints and test image URL |
+| `OfflineMeasurementStorage.kt` | Room-based local persistence for measurements when network is unavailable |
 
 ## Testing
 
 ### Prerequisites
 
-**Java 17 Required**: The project requires Java 17 to run tests.
+**Java 17 Required** for running tests.
 
 On macOS with Homebrew:
 ```bash
 brew install openjdk@17
-```
-
-Set Java 17 path:
-```bash
 export PATH="/opt/homebrew/opt/openjdk@17/bin:$PATH"
 ```
 
 ### Running Tests
 
-**Run All Tests:**
 ```bash
+# Run all tests
 ./gradlew :GIGA-coverage:test
-```
 
-**Run Specific Test Module:**
-```bash
+# Run debug unit tests only
 ./gradlew :GIGA-coverage:testDebugUnitTest
 ```
 
 **View Test Reports:**
-After running tests, view detailed results at:
 ```
 GIGA-coverage/build/reports/tests/testDebugUnitTest/index.html
 ```
 
 ### Current Test Status
-- **CoverageMeasurementsTest**: ✅ 100% (11/11 tests passing)
-- **GatherAndSendDataTest**: ✅ 100% (15/15 tests passing)
-- **OfflineMeasurementStorageTest**: ✅ 100% (13/13 tests passing)
-
-**Overall Test Suite**: ✅ 100% (39/39 tests passing)
+- **CoverageMeasurementsTest**: 11/11 passing
+- **GatherAndSendDataTest**: 15/15 passing
+- **OfflineMeasurementStorageTest**: 13/13 passing
+- **Overall**: 39/39 passing
 
 ## Dependencies
 
-### Runtime Dependencies
-- **OkHttp3** (4.11.0): HTTP client operations
-- **Kotlin Coroutines** (1.7.3): Asynchronous operations
-- **Room Database** (2.6.1): Local data persistence
+### Runtime
+- **OkHttp3** (4.11.0): HTTP client
+- **Kotlin Coroutines** (1.7.3): Async operations
+- **Room Database** (2.6.1): Local offline storage
 - **AndroidX Core KTX**: Android extensions
 - **Material Components**: UI components
 
-### Testing Dependencies
+### Testing
 - **MockK** (1.13.8): Mocking framework
 - **Robolectric** (4.11.1): Android unit testing
 - **MockWebServer** (4.11.0): HTTP server mocking
@@ -339,38 +337,31 @@ GIGA-coverage/build/reports/tests/testDebugUnitTest/index.html
 
 ## Privacy Considerations
 
-### Data Collected
 The library collects potentially sensitive information including:
-- **Precise location data** (GPS coordinates)
-- **Device identifiers** (Android ID)
-- **Network usage patterns**
-- **Cell tower information**
-- **Network performance metrics**
+- Precise location data (GPS coordinates)
+- Device identifiers (Android ID)
+- Network usage patterns
+- Cell tower information
+- Network performance metrics
 
-### Integration Requirements
-- Implement proper user consent mechanisms
-- Provide clear privacy disclosures
-- Follow applicable data protection regulations
-- Consider data retention and deletion policies
+Your app **must** implement proper user consent mechanisms, provide clear privacy disclosures, and follow applicable data protection regulations.
 
-## Use Cases
+## Roadmap
 
-- **Network Coverage Mapping**: Crowdsourced coverage visualization
-- **Mobile Network Performance Analysis**: Real-world performance metrics
-- **Network Quality Assessment**: Identifying service quality issues
-- **Telecommunications Research**: Academic and industry research
-- **Network Optimization**: Data-driven infrastructure improvements
+- [ ] Publish to Maven Central for simple `implementation("com.example:giga-coverage:x.y.z")` dependency
+- [ ] Version catalog integration
 
-## API Endpoints
+## Changelog
 
-The library expects the following server endpoints:
+### v0.1 (2026-02-15)
 
-- `GET /api/get-key`: Obtain API key using Android ID
-- `POST /api/send-data`: Submit measurement data with API key authentication
+**Bug Fixes**
+- Fixed `timestamp` being sent as a number (Long) instead of a String, which caused the server to reject the payload with a Pydantic validation error.
 
-## Contributing
-
-This project includes comprehensive testing setup with MockK, Robolectric, and MockWebServer for reliable development workflows.
+**Improvements**
+- All measurement fields now use default values (`0` / `0.0` / `""` / `false`) instead of `null` when data is unavailable (e.g., permissions not granted, no GPS fix, no cell info). This prevents server-side 422 validation errors.
+- Offline stored measurements with legacy `null` values are now backfilled with defaults when read back from the Room database, so previously stored data can be sent successfully.
+- Legacy stored measurements with `timestamp` as a number are automatically converted to String when read from offline storage.
 
 ## License
 

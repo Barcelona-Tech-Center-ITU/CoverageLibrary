@@ -145,7 +145,6 @@ class CoverageMeasurements {
                 KEY_SIGNAL_STRENGTH_ASU to 0,
                 KEY_NETWORK_CODE to 0,
                 KEY_MOBILE_COUNTRY_CODE to 0,
-                KEY_CELL_ID to 0,
                 KEY_TIMESTAMP to "", // Will be overridden
                 KEY_ANDROID_ID to "",
                 KEY_APP_NAME to "",
@@ -201,18 +200,15 @@ class CoverageMeasurements {
                         is CellInfoGsm -> {
                             data[KEY_NETWORK_CODE] = cellInfo.cellIdentity.mncString ?: cellInfo.cellIdentity.mnc
                             data[KEY_MOBILE_COUNTRY_CODE] = cellInfo.cellIdentity.mccString ?: cellInfo.cellIdentity.mcc
-                            data[KEY_CELL_ID] = cellInfo.cellIdentity.cid
                         }
                         is CellInfoLte -> {
                             data[KEY_NETWORK_CODE] = cellInfo.cellIdentity.mncString ?: cellInfo.cellIdentity.mnc
                             data[KEY_MOBILE_COUNTRY_CODE] = cellInfo.cellIdentity.mccString ?: cellInfo.cellIdentity.mcc
-                            data[KEY_CELL_ID] = cellInfo.cellIdentity.ci
                         }
                         is CellInfoWcdma -> {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
                                 data[KEY_NETWORK_CODE] = cellInfo.cellIdentity.mncString ?: cellInfo.cellIdentity.mnc
                                 data[KEY_MOBILE_COUNTRY_CODE] = cellInfo.cellIdentity.mccString ?: cellInfo.cellIdentity.mcc
-                                data[KEY_CELL_ID] = cellInfo.cellIdentity.cid
                             }
                         }
                     }
